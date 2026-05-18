@@ -1,0 +1,58 @@
+# Build artifacts
+*.o
+*.obj
+*.a
+*.so
+*.dylib
+*.dll
+*.exe
+*.out
+
+# Local binaries and compiled campaign executables
+A065992
+check_A065992
+run_campaign
+run_validation
+
+# Generated logs and temporary run outputs
+*.log
+*.tmp
+*.temp
+tmp/
+temp/
+
+# Python cache and virtual environments
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+venv/
+env/
+
+# Editor and OS files
+.DS_Store
+Thumbs.db
+*~
+*.swp
+*.swo
+.vscode/
+.idea/
+
+# LaTeX auxiliary files
+*.aux
+*.bbl
+*.bcf
+*.blg
+*.fls
+*.fdb_latexmk
+*.log
+*.out
+*.run.xml
+*.synctex.gz
+*.toc
+
+# Keep source and final paper outputs tracked explicitly
+!paper/*.tex
+!paper/*.pdf
+
+# Checksums, manifests, data files, selected logs, and metadata are intended for publication.

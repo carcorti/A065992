@@ -1,0 +1,34 @@
+cff-version: 1.2.0
+message: "If you use this repository, please cite the archived Zenodo release. Replace the placeholder DOI after Zenodo archives the first GitHub release."
+title: "A065992: Computational extension of OEIS sequence A065992 to n = 28"
+type: software
+authors:
+  - family-names: Corti
+    given-names: Carlo
+    email: carlo.corti@outlook.com
+version: "1.0.0"
+date-released: 2026-05-18
+abstract: "Code, selected campaign and validation logs, data, and paper supporting the computation of five new terms of OEIS A065992, extending the sequence to a(28) and establishing the verified bound a(29) > 2 * 10^14."
+repository-code: "https://github.com/carcorti/A065992"
+url: "https://github.com/carcorti/A065992"
+license: MIT
+keywords:
+  - OEIS
+  - A065992
+  - computational-number-theory
+  - integer-sequences
+  - OpenMP
+  - C17
+  - PARI-GP
+  - modular-sieve
+  - perfect-square
+references:
+  - type: article
+    title: "Computational Extension of OEIS Sequence A065992: Five New Terms a(24)--a(28) via a Strip-Sieve Algorithm"
+    authors:
+      - family-names: Corti
+        given-names: Carlo
+    year: 2026
+identifiers:
+  - type: doi
+    value: "10.5281/zenodo.XXXXXXXX"

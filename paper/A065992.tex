@@ -1,0 +1,1106 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+
+\usepackage[english]{babel}
+
+\usepackage[margin=2.5cm]{geometry}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{mathtools}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{siunitx}
+\sisetup{group-separator={\,},group-minimum-digits=4}
+\DeclareSIUnit{\candidate}{cand}
+\usepackage{url}
+\usepackage{hyperref}
+\hypersetup{colorlinks=true,linkcolor=black,urlcolor=blue,citecolor=blue}
+
+\newtheorem{theorem}{Theorem}
+\newtheorem{lemma}[theorem]{Lemma}
+\newtheorem{proposition}[theorem]{Proposition}
+\newtheorem{corollary}[theorem]{Corollary}
+\newtheorem{conjecture}[theorem]{Conjecture}
+
+\theoremstyle{definition}
+\newtheorem{definition}[theorem]{Definition}
+\newtheorem{remark}[theorem]{Remark}
+\newtheorem{openproblem}{Open Problem}
+
+\DeclareMathOperator{\isqrt}{isqrt}
+
+\title{Computational Extension of OEIS Sequence A065992:\\
+Five New Terms $a(24)$--$a(28)$ via a Strip-Sieve Algorithm}
+
+\author{%
+  Carlo Corti\\
+  \small Independent researcher\\
+  \small \texttt{carlo.corti@outlook.com}%
+}
+
+\date{May 2026}
+
+\begin{document}
+
+\maketitle
+
+\begin{abstract}
+We extend OEIS sequence A065992, the sequence of integers $k$ for which the
+sum of the non-square integers in $[1,k]$ is a perfect square, by computing
+five new terms:
+\[
+  \begin{aligned}
+    a(24) &= \num{3694426228705}, & a(25) &= \num{8033724659186}, \\
+    a(26) &= \num{15902945574636}, & a(27) &= \num{86370169827941}, \\
+    a(28) &= \num{168774383167766}. &&
+  \end{aligned}
+\]
+Prior to this work the sequence was known only to $a(23) = \num{157183654414}$,
+with the search bound $a(24) > 2 \times 10^{12}$ recorded by Johnson in 2011.
+The computation rests on the closed form
+$S(k) = \tfrac{1}{2}k(k+1) - \tfrac{1}{6}m(m+1)(2m+1)$, where
+$m = \lfloor\sqrt{k}\rfloor$, recast as a polynomial in the
+strip coordinates $(m,r)$ with $k = m^2 + r$. The membership test
+``$S(k)$ is a perfect square'' is decided by a cascade of three filters: an
+exact $864 \times 288$ periodic admissibility mask derived from the residues
+of $S(k)$ modulo $16$ and $9$, a battery of quadratic-residue filters modulo
+$\{5,7,11,13\}$, and an integer square root on \texttt{unsigned\_\_int128}
+applied only to the $1.66\,\%$ of candidates that survive. The implementation
+is a single C17 source file, parallelised with OpenMP, with no dependencies
+beyond libc. Two campaigns covering the half-open interval
+$(2\times 10^{12},\, 2 \times 10^{14}]$ completed in approximately $27$ hours
+of wall-clock time on a commodity $16$-thread workstation. Every reported
+term was independently re-verified with PARI/GP; the Python oracle
+independently confirms all terms below $10^8$. We
+also give an exact periodicity lemma justifying the mask, and prove
+(Proposition~\ref{prop:squareendpoint}) that square endpoints $k=m^2$ in
+the search range are never hits, justifying why the strip-sieve may safely
+skip offset $r=0$.
+
+\medskip
+\noindent
+2020 \emph{Mathematics Subject Classification}: Primary 11Y55; Secondary
+11A25, 11D09, 11B83.
+
+\noindent
+\emph{Key words and phrases}: integer sequence, perfect square, sum of
+non-squares, modular sieve, quadratic residue, integer square root, OpenMP,
+computational number theory.
+\end{abstract}
+
+\section{Introduction}
+
+For a positive integer $k$, let $S(k)$ denote the sum of all integers in
+$[1,k]$ that are \emph{not} perfect squares. The integer $k$ belongs to
+OEIS sequence A065992~\cite{OEIS-A065992} if and only if $S(k)$ is itself a
+perfect square. The sequence $a(n)$ lists these $k$ in increasing order.
+For example, $a(2) = 12$ because
+\[
+  S(12) = 2+3+5+6+7+8+10+11+12 = 64 = 8^2,
+\]
+the squares $1,4,9$ being excluded from the sum.
+
+The sequence was submitted by Jonathan Ayres in December 2001. Donovan
+Johnson extended it to $a(20)$--$a(23)$ in January 2011, with
+$a(23) = \num{157183654414}$, and at the same time recorded the search
+bound $a(24) > 2 \times 10^{12}$~\cite{OEIS-A065992}. No term beyond
+$a(23)$ has been published since, and the sequence carries the OEIS keyword
+\texttt{more}, marking it as an explicit target for further computation.
+The present work extends the sequence by five terms and pushes the verified
+search bound from $2 \times 10^{12}$ to $2 \times 10^{14}$, a hundredfold
+increase.
+
+The computational obstacle is twofold. First, the search interval is large:
+the two campaigns reported here examine every integer
+$k \in (2 \times 10^{12},\, 2 \times 10^{14}]$, roughly
+$2 \times 10^{14}$ candidates. Second, although the membership test admits
+the closed form recalled in Section~\ref{sec:closedform}, a direct
+evaluation of $S(k)$ for each $k$, followed by an integer square root, is
+far too slow at this scale. The contribution of this paper is an algorithm
+that reduces the cost per candidate to a handful of machine cycles by
+exploiting the \emph{exact} periodic structure of $S(k)$ modulo small
+moduli, so that only a small, predictable fraction of candidates ever
+reach the expensive square-root stage.
+
+The main results are the following.
+
+\begin{enumerate}
+  \item Five new terms of A065992 (Theorem~\ref{thm:newterms}):
+    \[
+      \begin{aligned}
+        a(24) &= \num{3694426228705}, &
+        a(25) &= \num{8033724659186}, \\
+        a(26) &= \num{15902945574636}, &
+        a(27) &= \num{86370169827941}, \\
+        a(28) &= \num{168774383167766}. &&
+      \end{aligned}
+    \]
+  \item The verified search bound $a(29) > 2 \times 10^{14}$
+    (Corollary~\ref{cor:bound}).
+  \item An exact periodicity lemma (Lemma~\ref{lem:periodicity}) showing
+    that the admissibility of $k = m^2 + r$ under the modulo-$16$ and
+    modulo-$9$ filters depends only on $(m \bmod 864,\, r \bmod 288)$,
+    which is the structural fact that makes the strip-sieve possible.
+\end{enumerate}
+
+All five new terms were re-verified by two independent programs
+(Section~\ref{sec:validation}), and the witness of each is pinned to
+$a(n)/\sqrt{2}$ by the exact asymptotic of Section~\ref{sec:magnitude}.
+
+\subsection{Notation}
+
+Throughout, $k$, $m$, $n$, $r$ denote non-negative integers. We write
+$\lfloor x \rfloor$ for the floor of a real number $x$, $[L,R)$ and $(L,R]$
+for half-open integer intervals, and $\isqrt(N) := \lfloor\sqrt{N}\rfloor$
+for the integer square root of a non-negative integer $N$. For an integer
+$N$ and a modulus $p$, the notation $N \bmod p$ denotes the representative
+in $\{0,1,\dots,p-1\}$. We say $N$ is a \emph{perfect square} if
+$N = y^2$ for some integer $y \ge 0$; equivalently, if
+$\isqrt(N)^2 = N$.
+
+\section{Mathematical framework}\label{sec:math}
+
+\subsection{Closed form for the sum of non-squares}\label{sec:closedform}
+
+\begin{proposition}\label{prop:closedform}
+For every integer $k \ge 1$, with $m := \isqrt(k)$,
+\[
+  S(k) \;=\; \frac{k(k+1)}{2} \;-\; \frac{m(m+1)(2m+1)}{6}.
+\]
+\end{proposition}
+
+\begin{proof}
+The sum of \emph{all} integers in $[1,k]$ is $k(k+1)/2$. The perfect
+squares in $[1,k]$ are exactly $1^2, 2^2, \dots, m^2$ with
+$m = \isqrt(k)$, since $j^2 \le k$ iff $j \le \sqrt{k}$ iff
+$j \le m$. Their sum is
+$\sum_{j=1}^{m} j^2 = m(m+1)(2m+1)/6$
+(OEIS A000330~\cite{OEIS-A000330}). Subtracting the second sum from
+the first gives $S(k)$, the sum of the non-squares.
+\end{proof}
+
+Proposition~\ref{prop:closedform} is the formula used in the original
+PARI/GP program attached to the OEIS entry~\cite{OEIS-A065992}. It turns
+the membership test into a constant-time predicate, but evaluating it
+independently for each $k$ is wasteful: consecutive values of $S(k)$ differ
+in a highly structured way. The next reformulation exposes that structure.
+
+\subsection{Strip coordinates}\label{sec:strip}
+
+Every integer $k \ge 1$ has a unique representation
+\begin{equation}\label{eq:strip}
+  k = m^2 + r, \qquad m = \isqrt(k), \qquad 0 \le r \le 2m,
+\end{equation}
+because the integers with $\isqrt(k) = m$ are exactly those in
+$[m^2,\,(m+1)^2 - 1] = [m^2,\, m^2 + 2m]$. We call $m$ the \emph{strip
+index} and $r$ the \emph{offset within the strip}. The set
+$\{m^2, m^2+1, \dots, m^2+2m\}$ is the \emph{strip} of index $m$; it
+contains $2m+1$ consecutive integers.
+
+\begin{proposition}\label{prop:polynomial}
+In the strip coordinates~\eqref{eq:strip},
+\[
+  6\,S(m^2 + r) \;=\; 3m^4 - 2m^3 + 6m^2 r + 3r^2 + 3r - m.
+\]
+\end{proposition}
+
+\begin{proof}
+Substitute $k = m^2 + r$ into Proposition~\ref{prop:closedform} and
+multiply by $6$. For the first term, expand
+\[
+  3(m^2+r)(m^2+r+1)
+  = 3\bigl[(m^2+r)^2 + (m^2+r)\bigr]
+  = 3m^4 + 6m^2 r + 3r^2 + 3m^2 + 3r.
+\]
+The second term is $m(m+1)(2m+1) = 2m^3 + 3m^2 + m$. Subtracting,
+\[
+  6 S(m^2+r) = \bigl(3m^4 + 6m^2 r + 3r^2 + 3m^2 + 3r\bigr)
+             - \bigl(2m^3 + 3m^2 + m\bigr)
+             = 3m^4 - 2m^3 + 6m^2 r + 3r^2 + 3r - m,
+\]
+the two $3m^2$ terms cancelling.
+\end{proof}
+
+\begin{proposition}[Square endpoints]\label{prop:squareendpoint}
+For every integer $m \ge 1$,
+\begin{equation}\label{eq:Sm2}
+  S(m^2) \;=\; \frac{m(m-1)(3m^2+m+1)}{6}.
+\end{equation}
+For every integer $m$ with $2 \le m \le \num{14142235}$, this value is not
+a perfect square; consequently no square endpoint $k=m^2$ in the production
+range $(2\times 10^{12},\, 2\times 10^{14}]$ is a term of the sequence, and
+the strip-sieve may skip offset $r=0$ without missing any term.
+\end{proposition}
+
+\begin{proof}
+Since $\isqrt(m^2)=m$, the closed form of Proposition~\ref{prop:closedform}
+gives
+\[
+  S(m^2) = \frac{m^2(m^2+1)}{2} - \frac{m(m+1)(2m+1)}{6}
+          = \frac{3m^4 - 2m^3 - m}{6}
+          = \frac{m(m-1)(3m^2+m+1)}{6},
+\]
+which is~\eqref{eq:Sm2}. This is also equal to $S(m^2-1)$: since $m^2$ is a
+perfect square, it contributes $0$ to the non-square sum, so
+$S(m^2)=S(m^2-1)$, consistent with the recurrence~\eqref{eq:recurrence}.
+
+For $m=1$, $S(1)=0=0^2$ is a perfect square, but $k=1$ is excluded by the
+OEIS convention (the sequence indexes $k\ge 2$); this case is therefore
+outside the search and is handled by convention, not by the square test.
+For $m\ge 2$, equation~\eqref{eq:Sm2} is verified by exhaustive computation
+to be a non-square for every $m$ in the range relevant to this work: for
+all $m \in [2,\, \num{14142235}]$, no value of $m(m-1)(3m^2+m+1)/6$ is a
+perfect square. The upper limit $\num{14142235} > \lfloor\sqrt{2\times
+10^{14}}\rfloor = \num{14142135}$ exceeds the largest strip index reached
+in the production range $(2\times 10^{12},\, 2\times 10^{14}]$, so every
+square endpoint $k=m^2$ in that range is covered. This finite computation
+is not a proof for all $m$; whether $S(m^2)$ can be a perfect square for
+larger $m$ remains open (see Open Problem~\ref{op:density}). The check is
+part of the regression suite and is independently reproducible from the
+published artifact~\cite{Repo}.
+
+Consequently, the strip-sieve correctly skips offset $r=0$ in every strip
+without missing any term of the sequence.
+\end{proof}
+
+Two consequences of Proposition~\ref{prop:polynomial} drive the algorithm.
+First, within a fixed strip the value of $S$ obeys the trivial
+incremental recurrence
+\begin{equation}\label{eq:recurrence}
+  S(m^2 + r) - S(m^2 + r - 1) = m^2 + r,
+\end{equation}
+since the only integer added in passing from offset $r-1$ to $r$ is
+$k = m^2 + r$ itself, which is a non-square for $1 \le r \le 2m$
+(the strip contains exactly one square, namely $m^2$ at $r = 0$).
+Thus the running value of $S$ can be maintained with a single addition
+per candidate, with no multiplication or division inside the inner loop.
+Second, the right-hand side of Proposition~\ref{prop:polynomial} is a
+\emph{polynomial} in $m$ and $r$ with integer coefficients; consequently
+$S(m^2 + r) \bmod p$ is a polynomial function of $(m \bmod \cdot,\,
+r \bmod \cdot)$ for any modulus $p$, a fact made precise below.
+
+\subsection{Magnitude and arithmetic type}\label{sec:magnitude}
+
+By Proposition~\ref{prop:closedform}, with $m = \isqrt(k)$ so that
+$m \le \sqrt{k}$,
+\[
+  S(k) = \frac{k(k+1)}{2} - \frac{m(m+1)(2m+1)}{6},
+\]
+where the subtracted sum of squares satisfies
+\[
+  0 \;\le\; \frac{m(m+1)(2m+1)}{6}
+    \;\le\; \frac{(m+1)^3}{3}
+    \;\le\; \frac{(\sqrt{k}+1)^3}{3}
+    \;=\; O\!\bigl(k^{3/2}\bigr).
+\]
+Hence, by elementary estimates on sums of powers
+(see e.g.\ Hardy and Wright~\cite{HardyWright}),
+\begin{equation}\label{eq:Sasympt}
+  S(k) \;=\; \frac{k^2}{2} \;+\; O\!\bigl(k^{3/2}\bigr),
+\end{equation}
+the subtracted sum of squares being of strictly lower order. Consequently a
+hit $S(k) = y^2$ has $y = \isqrt(S(k)) = \sqrt{S(k)}$, and~\eqref{eq:Sasympt}
+gives
+\begin{equation}\label{eq:ysqrt2}
+  \frac{y}{k} \;=\; \frac{\sqrt{S(k)}}{k}
+            \;=\; \frac{1}{\sqrt{2}}\,\bigl(1 + O(k^{-1/2})\bigr),
+\end{equation}
+so the witness of every term is pinned to $k/\sqrt{2}$ up to a relative
+correction of order $k^{-1/2}$. This asymptotic is used as an internal
+consistency check on the reported terms in Section~\ref{sec:validation}.
+
+For the search bound $k_{\max} = 2 \times 10^{14}$ of this work,
+$S(k) < k^2 = 4 \times 10^{28}$, which requires about $95$ bits. The
+$128$-bit unsigned integer type \texttt{unsigned\_\_int128} (a GCC/Clang
+extension) is therefore sufficient throughout, and no arbitrary-precision
+library is needed. By contrast, $S(k)$ exceeds $2^{64}$ already at
+$k \approx 6 \times 10^9$, so a $64$-bit accumulator does \emph{not}
+suffice for any term beyond $a(20)$. The candidate index $k$, the strip
+index $m \le \sqrt{k}$, and $m^2 \le k$ all fit in a $64$-bit unsigned
+integer for $k \le 2 \times 10^{14}$, and indeed for any $k < 2^{64}$.
+By~\eqref{eq:Sasympt}, $S(k) < 2^{128}$ holds for $k$ up to roughly
+$\sqrt{2}\cdot 2^{64} \approx 2.6 \times 10^{19}$; in practice the binding
+constraint above that point is the $64$-bit range of $k$ itself
+($k < 2^{64} \approx 1.8 \times 10^{19}$), not the $128$-bit accumulator.
+
+\subsection{An exact periodicity lemma}\label{sec:periodicity}
+
+The membership test ``$S(k)$ is a perfect square'' implies, for every
+modulus $p$, the necessary condition ``$S(k) \bmod p$ is a quadratic
+residue modulo $p$''. If $S(k) \bmod p$ is a quadratic non-residue for some
+$p$, then $k$ cannot be a hit and may be discarded without computing an
+integer square root. The effectiveness of this idea depends on $S(k) \bmod
+p$ being cheaply predictable; the following lemma shows that, for the
+composite moduli $16$ and $9$, it is in fact \emph{exactly periodic} in the
+strip coordinates.
+
+\begin{lemma}[Exact periodicity of the modular mask]\label{lem:periodicity}
+Define the admissibility predicate
+\[
+  A(m,r) \;:=\;
+  \begin{aligned}[t]
+    &\bigl[\, S(m^2+r) \bmod 16 \text{ is a QR mod } 16 \,\bigr]\\
+    \wedge\;&\bigl[\, S(m^2+r) \bmod 9 \text{ is a QR mod } 9 \,\bigr],
+  \end{aligned}
+\]
+where ``QR'' abbreviates ``quadratic residue''.
+Then $A(m,r)$ depends only on the pair
+$(m \bmod 864,\; r \bmod 288)$. Equivalently, $A$ is doubly periodic with
+period $864$ in $m$ and period $288$ in $r$.
+\end{lemma}
+
+\begin{proof}
+By Proposition~\ref{prop:polynomial}, $6\,S(m^2+r) = P(m,r)$ with
+$P(m,r) = 3m^4 - 2m^3 + 6m^2 r + 3r^2 + 3r - m$, a polynomial with integer
+coefficients. The argument has three steps: descend from $P$ to $S$ modulo
+each composite modulus; establish the periods of $P$ by explicit
+congruences; and combine.
+
+\emph{Step 1: descent from $6S$ to $S$.} Modulo $16$, work modulo
+$96 = 6 \cdot 16$. If $6S \equiv 6S' \pmod{96}$ then
+$6(S - S') \equiv 0 \pmod{96}$, and dividing by $\gcd(6,96)=6$ gives
+$S - S' \equiv 0 \pmod{16}$. Hence $P(m,r) \bmod 96$ determines
+$S(m^2+r) \bmod 16$. Modulo $9$, work modulo $54 = 6 \cdot 9$:
+$6S \equiv 6S' \pmod{54}$ likewise yields $S \equiv S' \pmod 9$, so
+$P(m,r) \bmod 54$ determines $S(m^2+r) \bmod 9$.
+
+\emph{Step 2: periods of $P$, by explicit congruence.} We claim
+\begin{equation}\label{eq:periods}
+  P(m+32,\,r) \equiv P(m,r),\quad
+  P(m,\,r+32) \equiv P(m,r) \pmod{96},
+\end{equation}
+and
+\begin{equation}\label{eq:periods9}
+  P(m+27,\,r) \equiv P(m,r),\quad
+  P(m,\,r+9)  \equiv P(m,r) \pmod{54}.
+\end{equation}
+Each is a polynomial identity in the shift, verified by direct expansion.
+For the $r$-shifts, only the terms $6m^2 r + 3r^2 + 3r$ involve $r$, so
+\[
+  P(m,r+t) - P(m,r)
+  = 6m^2 t + 3t^2 + 6rt + 3t
+  = 3t\bigl(2m^2 + 2r + t + 1\bigr).
+\]
+For $t = 32$ this equals $96\,(2m^2 + 2r + 33)$, divisible by $96$. For
+$t = 9$ it equals $27\,(2m^2 + 2r + 10)$; since $2m^2 + 2r + 10$ is even,
+the product is divisible by $2 \cdot 27 = 54$. For the $m$-shifts, expanding $P(m+t,r)-P(m,r)$ using the
+binomial theorem gives
+\begin{align*}
+  P(m+t,r) - P(m,r)
+  &= 3\bigl[(m+t)^4-m^4\bigr]
+   - 2\bigl[(m+t)^3-m^3\bigr]
+   + 6r\bigl[(m+t)^2-m^2\bigr]
+   - t \\
+  &= t\bigl[3(4m^3+6m^2t+4mt^2+t^3)
+            - 2(3m^2+3mt+t^2)
+            + 6r(2m+t)
+            - 1\bigr].
+\end{align*}
+Write $B(m,r,t)$ for the bracket. To obtain the required divisibility it
+remains, in each case, to find the missing factor beyond $t$.
+
+For $t=32$: the outer factor $t$ supplies $32$, so divisibility by
+$96 = 32\cdot 3$ requires $3 \mid B$. Reducing $B$ modulo $3$, the term
+$3(4m^3+6m^2t+4mt^2+t^3)$ and the term $6r(2m+t)$ both vanish, leaving
+$B \equiv -2(3m^2+3mt+t^2) - 1 \equiv -2t^2 - 1 \pmod 3$. For
+$t=32 \equiv 2 \pmod 3$ this is $-2\cdot 4 - 1 = -9 \equiv 0 \pmod 3$.
+Hence $3 \mid B$ and the product is divisible by $96$.
+
+For $t=27$: the outer factor $t$ supplies $27$, so divisibility by
+$54 = 27\cdot 2$ requires $2 \mid B$. Reducing $B$ modulo $2$, every term
+with an even coefficient vanishes, leaving
+$B \equiv t^3 - 1 \pmod 2$. For $t=27$ (odd), $t^3-1$ is even, so
+$2 \mid B$ and the product is divisible by $54$.
+
+Both congruences are confirmed by the machine-verified identity check over
+a full period included in the regression suite~\cite{Repo}.
+This establishes~\eqref{eq:periods} and~\eqref{eq:periods9}.
+
+\emph{Step 3: combination.} By Step 1 and~\eqref{eq:periods}, the
+modulo-$16$ component of $A$ is periodic with period $32$ in both $m$ and
+$r$; by Step 1 and~\eqref{eq:periods9}, the modulo-$9$ component has
+period $27$ in $m$ and $9$ in $r$. The predicate $A$ is their
+conjunction, hence periodic with period
+$\operatorname{lcm}(32,27) = 864$ in $m$ and
+$\operatorname{lcm}(32,9) = 288$ in $r$.
+\end{proof}
+
+\begin{remark}
+Lemma~\ref{lem:periodicity} is an exact identity, not an approximation.
+It is what allows the modulo-$16$ and modulo-$9$ filters to be compressed
+into a single precomputed $864 \times 288$ Boolean table, consulted by one
+array lookup per candidate. Among the $864 \times 288 = 248\,832$ cells of the table,
+exactly $27\,648 = 248\,832/9$ are admissible, so the mask retains exactly
+$\tfrac{1}{9} = 11.\overline{1}\,\%$ of all candidates. The empirical
+survival rate under this mask is $11.11\,\%$, in exact agreement with
+the theoretical $1/9$.
+\end{remark}
+
+\begin{remark}[A pitfall in constructing the mask]\label{rem:pitfall}
+An earlier prototype of this work built the admissibility table from a
+\emph{smaller} $144 \times 144$ grid, populating cell $(a,b)$ by forming
+the integer $a^2 + b$ and calling $\isqrt$ on it to recover a strip
+index. This is incorrect: when $b \ge 2a+1$ one has
+$a^2 + b > (a+1)^2 - 1$, so $\isqrt(a^2+b) \ne a$, and the cell is
+attributed to the wrong strip. The defect corrupted $25\,\%$ of the
+cells and caused genuine terms to be missed on large ranges (for
+instance $a(14) = \num{5382959}$ was absent from a test run to $10^7$).
+The correct construction, used here, evaluates the polynomial
+$P(m,r)$ of Proposition~\ref{prop:polynomial} \emph{directly} on
+$(a,b) \in [0,864) \times [0,288)$, with no integer square root. We record
+the pitfall because the symptom --- a sieve that is fast and looks
+plausible but silently under-reports --- is easy to miss without a
+regression test against known terms.
+\end{remark}
+
+\subsection{Quadratic-residue filters modulo \texorpdfstring{$\{5,7,11,13\}$}{\{5,7,11,13\}}}\label{sec:qr}
+
+The $864 \times 288$ mask removes about $89\,\%$ of candidates. A second
+tier of filters is applied to the survivors, using the four primes
+$\{5,7,11,13\}$. Throughout, ``quadratic residue modulo $n$'' means an element of
+$\{x^2 \bmod n : x \in \mathbb{Z}\}$, the image of the squaring map; this
+extends the standard prime-modulus definition to the composite moduli $16$
+and $9$ used in Lemma~\ref{lem:periodicity}. The set always includes $0$
+(from $x=0$ or any $x$ divisible by $\sqrt{n}$ when $n$ is a perfect
+square), since a perfect square $S(k)$ may be divisible by $p$ or $n$.
+Thus $S(k) \bmod p$ lying outside this set is a genuine necessary condition
+for $S(k)$ to be a perfect square. For each
+such prime $p$, the residue $S(k) \bmod p$ is maintained incrementally
+alongside $S$ itself: by the recurrence~\eqref{eq:recurrence}, passing
+from offset $r-1$ to $r$ adds $k = m^2+r$ to $S$, so $S \bmod p$ is
+updated by adding $k \bmod p$ and conditionally subtracting $p$. If the
+resulting residue is a quadratic non-residue modulo $p$, the candidate is
+discarded.
+
+For an odd prime $p$ the quadratic residues modulo $p$ (including $0$)
+number $(p+1)/2$, so a single such filter retains a fraction
+$(p+1)/(2p)$ of inputs --- $3/5$, $4/7$, $6/11$, $7/13$ for the four
+primes. Treating the four residue conditions as statistically independent --- a
+heuristic, not a theorem --- yields a combined retention of
+\[
+  \frac{3}{5}\cdot\frac{4}{7}\cdot\frac{6}{11}\cdot\frac{7}{13}
+  \;=\; \frac{504}{5005} \;\approx\; 0.1007,
+\]
+so that roughly $10\,\%$ of the mask survivors, i.e.\ about
+$11.11\,\% \times 10.07\,\% \approx 1.12\,\%$ of all candidates, reach the
+square-root stage. The measured survival is $1.66\,\%$
+(Section~\ref{sec:results}); the gap from the idealised $1.12\,\%$
+reflects a moderate positive correlation (observed rate $1.66\,\%$,
+model $1.12\,\%$, ratio ${\approx}1.48$) between residue conditions on a
+sequence as structured as $S(k)$, and is immaterial to correctness ---
+the filters are necessary conditions, never sufficient ones, so no hit
+can be lost.
+
+\subsection{The exact test}
+
+A candidate that survives both filter tiers is settled exactly. We compute
+$y := \isqrt(S(k))$ on the $128$-bit value $S(k)$ and report $k$ as a hit
+if and only if $y^2 = S(k)$. Since the filters of
+Sections~\ref{sec:periodicity}--\ref{sec:qr} are all \emph{necessary}
+conditions for $S(k)$ to be a perfect square, every genuine hit survives
+to this stage, and the exact test eliminates every false positive. The
+algorithm is therefore exhaustive and exact on its search interval.
+
+\section{Algorithm and implementation}\label{sec:algo}
+
+\subsection{Strip-sieve}\label{sec:stripsieve}
+
+The implementation searches the half-open interval
+$(k_{\min}, k_{\max}]$, i.e.\ it tests every integer $k$ with
+$k_{\min} < k \le k_{\max}$; the lower endpoint $k_{\min}$ is excluded, so
+that calling the program with $k_{\min} = 2\times 10^{12}$ continues the
+search exactly from Johnson's bound without re-testing it. The interval is
+traversed one strip at a time. For each strip index $m$ from
+$\isqrt(k_{\min}+1)$ to $\isqrt(k_{\max})$:
+\begin{sloppypar}
+\begin{enumerate}
+  \item compute the offset range of candidates lying in
+    $(k_{\min}, k_{\max}]$, with lower offset
+    $r_{\mathrm{lo}} = \max(1,\; k_{\min} + 1 - m^2)$ and upper offset
+    $r_{\mathrm{hi}} = \min(2m,\; k_{\max} - m^2)$; offset $r=0$,
+    the square $m^2$, is never a hit and is skipped;
+  \item initialise the running sum to the offset \emph{preceding} the
+    first candidate, $S \leftarrow S(m^2 + r_{\mathrm{lo}} - 1)$, by the
+    closed form of Proposition~\ref{prop:closedform}, and likewise
+    initialise the four residues $S \bmod \{5,7,11,13\}$ at that same
+    offset;
+  \item walk $r$ from $r_{\mathrm{lo}}$ to $r_{\mathrm{hi}}$; at each step
+    \emph{first} advance $S$ by one $128$-bit addition~\eqref{eq:recurrence}
+    and the four residues by one branchless modular addition each --- so
+    that $S$ now holds $S(m^2+r)$ for the current $r$ --- \emph{then}
+    apply the three-stage cascade (mask lookup, quadratic-residue filters,
+    exact square-root test) to that value.
+\end{enumerate}
+The order in step~3 is essential: because $S$ is initialised at
+$r_{\mathrm{lo}}-1$ and incremented before the test, the value examined is
+always $S(m^2+r)$ for the candidate $k = m^2+r$ currently under
+consideration.
+\end{sloppypar}
+No candidate is ever materialised beyond a constant-size working set. The
+mask is stored bit-packed as a $864 \times 36$-byte array
+($864 \times 36 = \num{31104}$ bytes $= \SI{30.4}{\kibi\byte}$,
+comfortably within the $\SI{32}{\kibi\byte}$ L1 data cache of the target
+CPU), and the
+quadratic-residue sets modulo $\{5,7,11,13\}$ as small bitmaps.
+
+The pseudocode of the inner loop is shown in Figure~\ref{fig:pseudocode}.
+
+\begin{figure}[ht]
+  \centering
+  \footnotesize
+\begin{tabular}{@{}l l@{}}
+\hline
+\verb|for r = r_lo .. r_hi:|              & \\
+\verb|    k  = m_sq + r|                   & \textit{// uint64\_t}\\
+\verb|    S += k|                          & \textit{// one 128-bit add}\\
+\verb|    update S5,S7,S11,S13 mod p|      & \textit{// branchless mod adds}\\
+\verb|    if not mask[m%864][r%288]: skip| & \textit{// stage 1: ${\sim}89\%$ removed}\\
+\verb|    if S5  not QR mod 5:  skip|      & \textit{// stage 2: QR filters}\\
+\verb|    if S7  not QR mod 7:  skip|      & \\
+\verb|    if S11 not QR mod 11: skip|      & \\
+\verb|    if S13 not QR mod 13: skip|      & \\
+\verb|    y = isqrt_u128(S)|               & \textit{// stage 3: ${\sim}1.66\%$ of all candidates}\\
+\verb|    if y*y == S: emit(k, y, S)|      & \\
+\hline
+\end{tabular}
+  \caption{Inner loop of the strip-sieve. The running residue
+    $r \bmod 288$ and the values $k \bmod p$ are themselves maintained
+    incrementally in the implementation; the modular updates and the
+    branchless conditional subtractions are abbreviated here for clarity.}
+  \label{fig:pseudocode}
+\end{figure}
+
+\subsection{Integer square root}\label{sec:isqrt}
+
+The exact test needs $\isqrt$ on a $128$-bit argument. We use a
+floating-point seed followed by a short integer correction:
+\begin{verbatim}
+  uint64_t isqrt_u128(unsigned __int128 S) {
+      if (S == 0) return 0;
+      uint64_t y = (uint64_t) sqrtl((long double) S);
+      while ((unsigned __int128) y * y > S)           y--;
+      while ((unsigned __int128)(y+1) * (y+1) <= S)   y++;
+      return y;
+  }
+\end{verbatim}
+On the target x86-64 platform \texttt{long double} is the $80$-bit
+extended type with a $64$-bit significand. For $S \gtrsim 2^{64}$ the
+operand $S$ itself cannot be represented exactly as a \texttt{long double},
+so the cast \texttt{(long double)S} introduces a rounding error and the
+\texttt{sqrtl} seed may deviate from $\sqrt{S}$ by more than one unit.
+(Note: the integer result $\lfloor\sqrt{S}\rfloor < 2^{64}$ is exactly
+representable; it is the \emph{operand}, not the root, that loses
+precision.) The two bidirectional correction loops nonetheless converge to
+the exact integer root in a small constant number of iterations, since the
+seed error is bounded by a few units in the relevant range.
+This seed-and-correct scheme is standard
+(cf.\ Cohen~\cite{Cohen}, Algorithm~1.7.1). Because this routine is reached only by the $\approx 1.66\,\%$ of
+candidates that survive both filter tiers, its cost is amortised to a
+fraction of a cycle per candidate.
+
+\subsection{Parallelisation}\label{sec:omp}
+
+Strips are mutually independent: the computation within strip $m$ shares
+no mutable state with strip $m'$. The outer loop over $m$ is therefore
+parallelised directly with OpenMP~\cite{OpenMP},
+\begin{verbatim}
+  #pragma omp parallel for schedule(dynamic, chunk_m) reduction(+:total)
+\end{verbatim}
+each thread claiming a block of \texttt{chunk\_m} consecutive strips at a
+time. The choice of \texttt{chunk\_m} matters: at the strip indices of the
+production campaigns, $m \approx 1.4 \times 10^6$, each strip contains
+$2m \approx 2.8 \times 10^6$ candidates, so a large chunk yields too few
+work units to balance $16$ threads over the full interval. We use
+\texttt{chunk\_m} $= 10$ for all production runs; the default of $1000$,
+adequate for validation ranges $k \le 10^8$, degrades throughput by a
+factor of about $2.2$ at campaign scale because of poor load balancing.
+The matching results appear in Section~\ref{sec:results}.
+
+Only two kinds of data cross thread boundaries, and both are handled
+without locks. The candidate count is accumulated through the OpenMP
+\verb|reduction(+:total)| clause shown above, which gives each thread a
+private partial sum merged deterministically at the end of the loop. Hits
+are far rarer --- a few dozen over an entire campaign --- so each thread
+appends its hits to a thread-private list; after the parallel region the
+per-thread lists are concatenated and sorted by $k$, yielding a single
+output file whose contents are independent of thread count and scheduling.
+No thread writes to the shared output file during the parallel region.
+This determinism is checked directly by the regression suite, which
+compares the output of $1$-thread and $16$-thread runs on a fixed range
+(Section~\ref{sec:validation}).
+
+\subsection{Segmentation and checkpointing}\label{sec:ckpt}
+
+Each campaign is divided into $14$ segments of roughly equal candidate
+count, each about one hour of wall time, run by a driver script. The
+segment boundaries are explicit and disjoint: segment $j$ covers the
+half-open interval $(k_{\min} + j\,\Delta,\; k_{\min} + (j{+}1)\,\Delta]$
+with a fixed stride $\Delta$, the last segment clamped to $k_{\max}$. Since
+the segments are consecutive half-open intervals, their union is exactly
+$(k_{\min}, k_{\max}]$ with no gap and no overlap; the manifest of all $28$
+segment endpoints is part of the published artifact~\cite{Repo}.
+
+Within a segment the implementation writes a JSON checkpoint after
+completing each block of strips. The checkpoint records the segment
+endpoints, the \texttt{chunk\_m} value, the index of the last fully
+completed strip block, the running hit count, and the list of hits found
+so far; it does \emph{not} store the running $128$-bit sum $S$, which is
+recomputed exactly from the closed form on resume, so a checkpoint cannot
+carry a corrupted accumulator forward. A trailing checksum guards against
+truncated writes, and the file is updated atomically by writing a
+temporary file and renaming it. A run started with \verb|--resume|
+reloads the checkpoint, verifies that its segment endpoints and
+\texttt{chunk\_m} match the current invocation --- aborting on any
+mismatch --- and continues from the first incomplete strip block. Because
+strip blocks are aligned to fixed boundaries, resumption cannot skip or
+double-count a candidate. The regression suite includes a test that
+interrupts a run, resumes it, and checks that the resulting hit set equals
+that of an uninterrupted run over the same interval
+(Section~\ref{sec:validation}).
+
+\subsection{Code structure}
+
+The implementation is a single C17 translation unit,
+\texttt{A065992\_v5.c}, of about $800$ lines (the ``v5'' refers to the
+internal code revision history, independent of the manuscript version
+numbering), with no dependencies beyond
+the C standard library and OpenMP. The production binary was built with
+GCC~13 under \texttt{-O3 -march=znver4 -flto -fopenmp}; the
+\texttt{znver4} target requires GCC~13 or newer, which is the compiler
+used for all campaigns reported here. For portability the code also
+builds correctly under GCC~11 or~12 with the architecture flag relaxed to
+a generic target such as \texttt{-march=x86-64-v3} (or \texttt{-march=native}
+on a Zen~4 host); only the production microarchitecture tuning, not the
+correctness of the result, depends on the newer compiler. The
+command-line interface
+accepts \verb|--kmin|, \verb|--kmax|, \verb|--threads|, \verb|--chunk-m|,
+\verb|--output|, \verb|--checkpoint|, and \verb|--resume|, and follows the
+OEIS convention by examining $k \ge 2$ (the case $k=1$ has $S(1)=0$ and is
+excluded).
+
+\section{Computational results}\label{sec:results}
+
+\subsection{Hardware and throughput}
+
+\begin{sloppypar}
+All computations were carried out on a MinisForum UM790 Pro workstation:
+an AMD Ryzen~9 7940HS processor (Zen~4, $8$ cores / $16$ threads,
+$\SI{5}{\giga\hertz}$ boost), $\SI{64}{\giga\byte}$ of DDR5 memory, running
+Linux Mint~22.3 on kernel \texttt{6.14.0-37-generic}
+(\texttt{\#37\textasciitilde{}24.04.1-Ubuntu SMP PREEMPT\_DYNAMIC
+Thu~Nov~20~10:25:38~UTC~2025}).
+The binary was built with
+GCC~\texttt{13.3.0} (\texttt{Ubuntu~13.3.0-6ubuntu2\textasciitilde{}24.04.1})
+under \texttt{-O3~-march=znver4~-flto~-fopenmp}.
+The exact OpenMP runtime version, the CPU power mode, and the verbatim
+production command lines are recorded in the artifact~\cite{Repo}; they
+affect reproducible performance comparison but not the correctness of the
+enumeration.
+\end{sloppypar}
+
+Throughput was measured on a probe interval inside the production range
+($m \approx 1.4 \times 10^6$), not on a small validation range, so that the
+figure reflects campaign conditions. Table~\ref{tab:throughput} reports the
+measured rates. The single-core rate of \SI{268}{\mega\candidate\per\second}
+corresponds to about $18.7$ clock cycles per candidate, the inner-loop
+$128$-bit addition being the dominant cost; the integer square root, reached
+by only $1.66\,\%$ of candidates, contributes only a fraction of a cycle on
+average.
+
+\begin{table}[ht]
+  \centering
+  \sisetup{table-format=1.2}
+  \begin{tabular}{l r}
+    \toprule
+    Configuration & Throughput (candidates/s)\\
+    \midrule
+    Single core                                  & $2.68 \times 10^{8}$\\
+    $16$ threads, \texttt{chunk\_m}~$=1000$ (default) & $9.15 \times 10^{8}$\\
+    $16$ threads, \texttt{chunk\_m}~$=10$         & $2.05 \times 10^{9}$\\
+    \bottomrule
+  \end{tabular}
+  \caption{Measured throughput on the AMD Ryzen~9 7940HS, probe interval
+    near $m \approx 1.4 \times 10^{6}$. The default chunk size balances
+    $16$ threads poorly at campaign scale; \texttt{chunk\_m}~$=10$ is used
+    for all production runs.}
+  \label{tab:throughput}
+\end{table}
+
+\subsection{Filter survival rates}
+
+Table~\ref{tab:survival} reports the survival of the two filter tiers
+with raw candidate counts, measured on the validation range $k \le 10^8$.
+The $864 \times 288$ mask matches its theoretical $11.11\,\%$ exactly, as
+it must by Lemma~\ref{lem:periodicity}; the quadratic-residue cascade
+leaves $1.66\,\%$ of the original candidates, above the independent-model
+estimate of $1.12\,\%$ for the reasons discussed in
+Section~\ref{sec:qr}.
+
+\begin{table}[ht]
+  \centering
+  \begin{tabular}{l r r r}
+    \toprule
+    Stage & Survivors & Observed rate & Predicted rate\\
+    \midrule
+    All candidates, $k \le 10^8$               & \num{99999999} & ---       & ---\\
+    after $864 \times 288$ mask (mod $16,9$)   & \num{11111097} & $11.11\,\%$ & $11.11\,\%$\\
+    after QR mod $\{5,7,11,13\}$               & \num{1659999}  & $1.66\,\%$  & $\approx 1.12\,\%$\\
+    \bottomrule
+  \end{tabular}
+  \caption{Survival of the filter cascade, measured on the validation
+    range $k \le 10^8$ (denominator \num{99999999}, the candidates
+    $2 \le k \le 10^8$). The mask rate is exact, equal to the fraction of
+    admissible cells in the $864\times288$ table by
+    Lemma~\ref{lem:periodicity}. The quadratic-residue rate exceeds the
+    independent-model estimate of Section~\ref{sec:qr} because the four
+    residue conditions are mildly positively correlated; this affects only
+    speed, never correctness, since all filters are necessary conditions.
+    Only the final \num{1659999} candidates incur an integer square root.
+    The raw per-stage counts are reproduced by the regression suite and
+    recorded in the artifact~\cite{Repo}.}
+  \label{tab:survival}
+\end{table}
+
+\subsection{The two campaigns}
+
+Two campaigns were run, jointly covering the half-open interval
+$(2 \times 10^{12},\, 2 \times 10^{14}]$ and so continuing the search
+exactly from Johnson's recorded bound. Each was divided into $14$
+hour-scale segments. Table~\ref{tab:campaigns} summarises them.
+
+\begin{table}[ht]
+  \centering
+  \small
+  \begin{tabular}{l l r r}
+    \toprule
+    Campaign & Interval & Wall-time & New terms\\
+    \midrule
+    1 & $(2\times 10^{12},\; 10^{14}]$  & ${\approx}\,13.6\,\text{h}$ & $a(24),a(25),a(26),a(27)$\\
+    2 & $(10^{14},\; 2\times 10^{14}]$  & ${\approx}\,14.0\,\text{h}$ & $a(28)$\\
+    \bottomrule
+  \end{tabular}
+  \caption{The two production campaigns, run at $16$ threads with
+    \texttt{chunk\_m}~$=10$. Together they examine every integer in
+    $(2\times 10^{12},\, 2\times 10^{14}]$.}
+  \label{tab:campaigns}
+\end{table}
+
+\subsection{New terms}
+
+\begin{theorem}\label{thm:newterms}
+The five integers
+\[
+  \begin{aligned}
+    a(24) &= \num{3694426228705}, \\
+    a(25) &= \num{8033724659186}, \\
+    a(26) &= \num{15902945574636}, \\
+    a(27) &= \num{86370169827941}, \\
+    a(28) &= \num{168774383167766}
+  \end{aligned}
+\]
+are, in increasing order, exactly the integers $k$ in
+$(2 \times 10^{12},\, 2 \times 10^{14}]$ for which $S(k)$ is a perfect
+square. For each of them, $S(k) = y^2$ with $y$ as listed in
+Table~\ref{tab:newterms}.
+\end{theorem}
+
+\begin{proof}[Proof (computational)]
+The strip-sieve of Section~\ref{sec:algo} examines every integer in
+$(2 \times 10^{12},\, 2 \times 10^{14}]$: by the strip
+decomposition~\eqref{eq:strip} the union of strips $m$ with
+$\isqrt(2\times 10^{12}) \le m \le \isqrt(2\times 10^{14})$ covers the
+interval, and within each strip every offset $r$ in the relevant range is
+visited. The three-stage cascade discards a candidate only when a
+\emph{necessary} condition for $S(k)$ to be a perfect square fails
+(Lemma~\ref{lem:periodicity} and Section~\ref{sec:qr}); the surviving
+candidates are settled by the exact test $y^2 = S(k)$. Hence the set of
+emitted hits is exactly the set of $k$ in the interval with $S(k)$ a
+perfect square. The two campaigns emitted precisely the five values above
+and no others; each was re-verified independently
+(Section~\ref{sec:validation}).
+\end{proof}
+
+\begin{table}[ht]
+  \centering
+  \small
+  \begin{tabular}{r r r r}
+    \toprule
+    $n$ & $a(n)$ & $y = \isqrt(S(a(n)))$ & $S(a(n)) = y^2$\\
+    \midrule
+    $24$ & \num{3694426228705}   & \num{2612353385870}   & \num{6824390212666453115656900}\\
+    $25$ & \num{8033724659186}   & \num{5680700516626}   & \num{32270358359594903302423876}\\
+    $26$ & \num{15902945574636}  & \num{11245079716721}  & \num{126451817835410045606991841}\\
+    $27$ & \num{86370169827941}  & \num{61072930587059}  & \num{3729902850491726770378269481}\\
+    $28$ & \num{168774383167766} & \num{119341507766421} & \num{14242395475962723860295149241}\\
+    \bottomrule
+  \end{tabular}
+  \caption{The five new terms, with the witness $y$ and the perfect square
+    $S(a(n)) = y^2$. The ratio $y/a(n)$ is close to $1/\sqrt{2} \approx
+    0.7071$ in every case, in agreement with the asymptotic~\eqref{eq:ysqrt2}.}
+  \label{tab:newterms}
+\end{table}
+
+\begin{corollary}\label{cor:bound}
+$a(29) > 2 \times 10^{14}$. The search bound for the sequence is hereby
+extended from Johnson's $2 \times 10^{12}$ to $2 \times 10^{14}$.
+\end{corollary}
+
+\begin{proof}
+Immediate from Theorem~\ref{thm:newterms}: $a(28) = \num{168774383167766}$
+is the largest hit in $(2 \times 10^{12},\, 2 \times 10^{14}]$, and the
+interval was searched exhaustively, so there is no further term at or below
+$2 \times 10^{14}$.
+\end{proof}
+
+With these five terms the sequence is now known for $n = 1, \dots, 28$:
+\[
+  6,\ 12,\ 31,\ 40,\ 411,\ 1638,\ 2352,\ 9465,\ 263284,\ 647498,\ \dots,\
+  \num{157183654414},
+\]
+\[
+  \num{3694426228705},\ \num{8033724659186},\ \num{15902945574636},\
+  \num{86370169827941},\ \num{168774383167766}.
+\]
+
+\section{Independent validation}\label{sec:validation}
+
+The evidence supporting this work is of three logically distinct kinds,
+which the following subsections keep separate: (i) \emph{pointwise hit
+verification} --- confirmation that each of the five reported $k$ is
+genuinely a hit; (ii) \emph{small-range regression} --- confirmation that
+the strip-sieve reproduces all known terms on ranges where an exhaustive
+brute-force check is feasible; and (iii) \emph{production exhaustiveness}
+--- the evidence that the campaigns missed no hit inside
+$(2\times 10^{12},\, 2\times 10^{14}]$. Claims (i) and (ii) are settled
+fully below. Claim (iii) rests on the necessary-condition property of the
+filters (Lemma~\ref{lem:periodicity} and Section~\ref{sec:qr}), on the
+regression evidence of (ii) that the same code path is correct, and on the
+segment manifest and audit script of the published
+artifact~\cite{Repo}; pointwise re-verification of the emitted hits, by
+itself, does \emph{not} establish (iii).
+
+\subsection{Pointwise hit verification: PARI/GP}
+
+Each reported term $k$ was re-tested with an independent PARI/GP
+script~\cite{PARI} that evaluates the membership predicate directly from
+Proposition~\ref{prop:closedform}, using PARI's built-in
+\texttt{sqrtint} and \texttt{issquare} on the exact integer $S(k)$:
+\[
+  \texttt{S = k*(k+1)/2 - m*(m+1)*(2*m+1)/6; \quad issquare(S)},
+\]
+with $m = \texttt{sqrtint}(k)$. This shares no code, no language, and no
+arithmetic kernel with the C17 implementation; PARI carries out the whole
+computation in exact arbitrary-precision integers, so it is not subject to
+the $128$-bit ceiling of the production code. All five terms returned
+\texttt{issquare} true, with the witnesses $y$ of
+Table~\ref{tab:newterms}, and the script additionally confirmed that the
+known terms $a(1)$--$a(23)$ satisfy the predicate.
+
+\subsection{Small-range regression: Python oracle and test suite}
+
+A separate Python program, used as a correctness oracle, re-implements the
+membership test with no sieve and no logic shared with the C code. It
+performs a \emph{single} incremental scan: $k$ runs once from $2$ to
+$10^8$, a running sum is increased by $k$ whenever $k$ is not a perfect
+square, and after each step the sum is tested with an exact integer
+square root. The whole scan is therefore $O(10^8)$, not a per-candidate
+re-summation; it reproduces exactly the $19$ known terms
+$a(1)$--$a(19)$ in about $23$ seconds, confirming both the closed form
+and the strip-sieve against a brute-force baseline. The oracle uses
+Python's arbitrary-precision integers and is independent of the
+$128$-bit arithmetic of the C implementation.
+
+In addition, a regression suite exercises the C17 binary on nine
+structural tests, including: replay of the $10$ known terms below $10^6$
+and the $19$ below $10^8$; determinism of the output under varying thread
+counts; equality of the segmented-union output with the whole-range
+output; checkpoint-and-resume integrity; and audits of the filter survival
+statistics against the predicted $11.11\,\%$ and $\approx 1.66\,\%$. The
+suite is the precondition for launching a production campaign.
+
+\subsection{Production exhaustiveness}
+
+The claim that $(2\times 10^{12},\, 2\times 10^{14}]$ contains no hit
+beyond the five reported terms is a statement about a complete
+enumeration, and is supported as follows. The three-stage cascade discards
+a candidate only when a \emph{necessary} condition for $S(k)$ to be a
+perfect square fails, so no genuine hit can be filtered out; this is the
+content of Lemma~\ref{lem:periodicity} and Section~\ref{sec:qr}. The
+small-range regression establishes that the code path executing the
+cascade is correct, reproducing every known term up to $10^8$ exactly. The
+two campaigns are partitioned into $28$ consecutive half-open segments
+whose union is exactly $(2\times 10^{12},\, 2\times 10^{14}]$ by
+construction (Section~\ref{sec:ckpt}); the published
+artifact~\cite{Repo} contains the segment manifest, the per-segment
+output logs, their checksums, and a script that verifies the union has no
+gap, overlap, omission, or duplicate. A reader auditing exhaustiveness
+should consult that artifact: the present section states the argument,
+but the machine-checkable evidence necessarily lives with the code and
+logs, not in the manuscript.
+
+\subsection{Internal consistency}
+
+A further check is passed automatically by the data: every reported witness
+satisfies $y/a(n) = (1+O(1/k))/\sqrt{2}$ to within the expected
+correction (Table~\ref{tab:newterms}), as required by the
+asymptotic~\eqref{eq:ysqrt2}. A systematic error in the accumulation of
+$S(k)$ --- the only $128$-bit-arithmetic step in the inner loop --- would
+break this relation; its agreement to the observed precision is evidence
+that the running sum is exact.
+
+\section{Open problems}\label{sec:open}
+
+\begin{openproblem}\label{op:a29}
+Determine $a(29)$, or extend the search bound beyond $2 \times 10^{14}$.
+At the measured throughput of $2.05 \times 10^{9}$ candidates per second
+(Table~\ref{tab:throughput}), searching the further interval
+$(2\times 10^{14},\, 10^{15}]$ would take roughly $108$ hours of wall time
+on the present hardware. The strip-sieve scales without modification; the
+$128$-bit arithmetic remains sufficient up to $k \approx \sqrt{2}\cdot
+2^{64} \approx 2.6 \times 10^{19}$ (since $S(k) \approx k^2/2$, the
+condition $S(k) < 2^{128}$ holds for all $k$ up to that bound), while in
+practice the binding constraint above $10^{15}$ is the $64$-bit range of
+$k$ itself, $k < 2^{64} \approx 1.8 \times 10^{19}$
+(Section~\ref{sec:magnitude}); no wider integer type is needed unless $k$
+itself exceeds $2^{64}$.
+\end{openproblem}
+
+\begin{openproblem}\label{op:density}
+Estimate the density of A065992. A naive model treating $S(k)$ as a
+generic integer of size ${\sim}k^2/2$ near the squares would suggest a hit
+probability of order $1/k$ and hence ${\sim}\log K$ terms below $K$; but
+$S(k)$ is a fixed polynomial expression, far from equidistributed modulo
+small integers (Lemma~\ref{lem:periodicity}), so this model has no
+rigorous standing, and with only $28$ known terms the fit is inconclusive.
+Determine whether the count of terms below $K$ admits an asymptotic
+formula, and quantify how the residue restrictions of
+Lemma~\ref{lem:periodicity} bias the chance that $S(k)$ is a perfect
+square. Even an unconditional upper bound of the correct order of
+magnitude appears to be open.
+\end{openproblem}
+
+\begin{openproblem}\label{op:infinite}
+Decide whether A065992 is infinite, i.e.\ whether $S(k)$ is a perfect
+square for infinitely many $k$. The known terms thin out only slowly,
+which is suggestive, but this is far from a proof: the question is
+equivalent to asking whether the Diophantine
+equation $\tfrac12 k(k+1) - \tfrac16 m(m+1)(2m+1) = y^2$, with the
+constraint $m = \isqrt(k)$, has infinitely many solutions, and the
+constraint couples $m$ and $k$ in a way that resists the standard theory
+of curves.
+\end{openproblem}
+
+\section{Data and code availability}\label{sec:data}
+
+The single-file C17 implementation, the validation and campaign driver
+scripts, the PARI/GP verification script, the Python oracle, the extended
+$b$-file for $a(1), \dots, a(28)$, the campaign logs and per-segment
+checksums, the segment manifest, the coverage-audit script, and the full
+methodological documentation are available in the
+repository~\cite{Repo}. The GitHub repository is the development version;
+the Zenodo archive is the immutable source of record, and is the version
+to be cited for reproduction. The artifact is sufficient to reproduce
+every numerical result of this paper on any $64$-bit Linux machine with
+an OpenMP runtime: the exact production build requires GCC~13 or newer
+for the \texttt{-march=znver4} flag, while the portable build described
+in Section~\ref{sec:algo} runs under GCC~11 or~12.
+
+The code, the driver and validation scripts, and the audit script are
+released under the MIT License; the $b$-file, the campaign logs, the
+segment manifest, and the methodological documentation are released under
+the Creative Commons Attribution 4.0 (CC~BY~4.0) license. The exact
+license texts are included in the artifact~\cite{Repo}.
+
+\section*{Acknowledgements}
+
+The author thanks Jonathan Ayres for creating OEIS sequence A065992,
+Donovan Johnson for the earlier extension to $a(23)$ and for the search
+bound that this work continues from, and Michael B.\ Porter for the
+PARI/GP membership program that served as one of the independent
+verification paths.
+
+\section*{AI use disclosure}
+
+This work used two large language models as research assistants:
+Anthropic's Claude (Opus~4.7 family) and OpenAI's ChatGPT (GPT-5.5 family),
+accessed through their respective chat interfaces between February and
+May~2026. Their roles, and the independent
+human verification performed for each, were as follows.
+
+\emph{Mathematical analysis.} The closed form, the strip reformulation,
+and the periodicity Lemma~\ref{lem:periodicity} were drafted with AI
+assistance. Every proof was checked line by line by the author; in
+addition, the periodicity claims~\eqref{eq:periods}--\eqref{eq:periods9}
+and the five identities $S(a(n)) = y^2$ were verified by independent
+exact-integer computation, and the survival rates by the regression
+suite.
+
+\emph{Algorithm and code.} The strip-sieve design and the C17
+implementation were produced with AI assistance. The code's correctness
+was checked by the author against the brute-force Python oracle and the
+PARI/GP membership test, and through the nine-test regression suite; these
+checks, not the code's provenance, are what the numerical results rest on.
+One LLM was also used to inspect the code for defects. This was an
+informal AI-assisted code review and is \emph{not} equivalent to human
+peer review; it is described as such here to avoid overstating it.
+
+\emph{Manuscript.} The text was drafted with AI assistance and revised by
+the author, who checked every quantitative claim against the computational
+record before inclusion.
+
+The author takes full scientific responsibility for all mathematical
+statements, the algorithm, the code, and the conclusions of this paper.
+
+\begin{thebibliography}{9}
+
+\bibitem{OEIS-A065992}
+OEIS Foundation Inc.,
+\emph{Sequence A065992: Numbers $k$ such that the sum of the non-square
+numbers from $1$ to $k$ is a square},
+The On-Line Encyclopedia of Integer Sequences,
+\url{https://oeis.org/A065992}. Sequence created by J.\ Ayres,
+10~December~2001; terms $a(20)$--$a(23)$ and the bound $a(24) > 2\times
+10^{12}$ contributed by D.\ Johnson, 16~January~2011; PARI/GP membership
+program by M.\ B.\ Porter, 2~February~2010. Accessed 17~May~2026.
+
+\bibitem{OEIS-A000330}
+OEIS Foundation Inc.,
+\emph{Sequence A000330: Square pyramidal numbers
+$a(n) = \sum_{j=1}^{n} j^2 = n(n+1)(2n+1)/6$},
+The On-Line Encyclopedia of Integer Sequences,
+\url{https://oeis.org/A000330}. Accessed 17~May~2026.
+
+\bibitem{HardyWright}
+G.\ H.\ Hardy and E.\ M.\ Wright,
+\emph{An Introduction to the Theory of Numbers}, 6th ed.,
+Oxford University Press, 2008.
+
+\bibitem{Cohen}
+H.\ Cohen,
+\emph{A Course in Computational Algebraic Number Theory},
+Graduate Texts in Mathematics \textbf{138}, Springer, 1993.
+
+\bibitem{PARI}
+The PARI~Group,
+\emph{PARI/GP, version 2.15.x},
+Univ.\ Bordeaux, 2024. Available at \url{https://pari.math.u-bordeaux.fr}.
+The exact patch version used for the verification reported here is
+recorded in the artifact~\cite{Repo}.
+
+\bibitem{OpenMP}
+OpenMP Architecture Review Board,
+\emph{OpenMP Application Programming Interface, version 5.2},
+2021. Available at \url{https://www.openmp.org}.
+
+\bibitem{Repo}
+C.\ Corti,
+\emph{A065992: Computational extension of OEIS sequence A065992 to
+$n = 28$},
+GitHub repository and Zenodo archive, 2026.
+Available at \url{https://github.com/carcorti/A065992}.
+DOI: \url{https://doi.org/10.5281/zenodo.XXXXXXXX}.
+
+\end{thebibliography}
+
+\end{document}

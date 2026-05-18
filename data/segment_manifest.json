@@ -1,0 +1,342 @@
+{
+  "sequence": "A065992",
+  "generated": "2026-05-18",
+  "description": "Segment manifest for the two production campaigns covering (2e12, 2e14]. Each segment is a half-open interval (k_min, k_max]. The union of all 28 segments is exactly (2000000000000, 200000000000000].",
+  "global_k_min": 2000000000000,
+  "global_k_max": 200000000000000,
+  "num_segments": 28,
+  "segments": [
+    {
+      "segment_id": "C1/seg_00",
+      "campaign": 1,
+      "segment": 0,
+      "k_min": 2000000000001,
+      "k_max": 9200000000000,
+      "total_candidates": 7200000000000,
+      "hit_count": 2,
+      "hits": [
+        {
+          "k": 3694426228705,
+          "y": 2612353385870
+        },
+        {
+          "k": 8033724659186,
+          "y": 5680700516626
+        }
+      ],
+      "unix_time": 1778686684
+    },
+    {
+      "segment_id": "C1/seg_01",
+      "campaign": 1,
+      "segment": 1,
+      "k_min": 9200000000001,
+      "k_max": 16400000000000,
+      "total_candidates": 7200000000000,
+      "hit_count": 1,
+      "hits": [
+        {
+          "k": 15902945574636,
+          "y": 11245079716721
+        }
+      ],
+      "unix_time": 1778679225
+    },
+    {
+      "segment_id": "C1/seg_02",
+      "campaign": 1,
+      "segment": 2,
+      "k_min": 16400000000001,
+      "k_max": 23600000000000,
+      "total_candidates": 7200000000000,
+      "hit_count": 0,
+      "hits": [],
+      "unix_time": 1778682795
+    },
+    {
+      "segment_id": "C1/seg_03",
+      "campaign": 1,
+      "segment": 3,
+      "k_min": 23600000000001,
+      "k_max": 30800000000000,
+      "total_candidates": 7200000000000,
+      "hit_count": 0,
+      "hits": [],
+      "unix_time": 1778690971
+    },
+    {
+      "segment_id": "C1/seg_04",
+      "campaign": 1,
+      "segment": 4,
+      "k_min": 30800000000001,
+      "k_max": 38000000000000,
+      "total_candidates": 7200000000000,
+      "hit_count": 0,
+      "hits": [],
+      "unix_time": 1778694576
+    },
+    {
+      "segment_id": "C1/seg_05",
+      "campaign": 1,
+      "segment": 5,
+      "k_min": 38000000000001,
+      "k_max": 45200000000000,
+      "total_candidates": 7200000000000,
+      "hit_count": 0,
+      "hits": [],
+      "unix_time": 1778742336
+    },
+    {
+      "segment_id": "C1/seg_06",
+      "campaign": 1,
+      "segment": 6,
+      "k_min": 45200000000001,
+      "k_max": 52400000000000,
+      "total_candidates": 7200000000000,
+      "hit_count": 0,
+      "hits": [],
+      "unix_time": 1778745950
+    },
+    {
+      "segment_id": "C1/seg_07",
+      "campaign": 1,
+      "segment": 7,
+      "k_min": 52400000000001,
+      "k_max": 59600000000000,
+      "total_candidates": 7200000000000,
+      "hit_count": 0,
+      "hits": [],
+      "unix_time": 1778749998
+    },
+    {
+      "segment_id": "C1/seg_08",
+      "campaign": 1,
+      "segment": 8,
+      "k_min": 59600000000001,
+      "k_max": 66800000000000,
+      "total_candidates": 7200000000000,
+      "hit_count": 0,
+      "hits": [],
+      "unix_time": 1778753605
+    },
+    {
+      "segment_id": "C1/seg_09",
+      "campaign": 1,
+      "segment": 9,
+      "k_min": 66800000000001,
+      "k_max": 74000000000000,
+      "total_candidates": 7200000000000,
+      "hit_count": 0,
+      "hits": [],
+      "unix_time": 1778761099
+    },
+    {
+      "segment_id": "C1/seg_10",
+      "campaign": 1,
+      "segment": 10,
+      "k_min": 74000000000001,
+      "k_max": 81200000000000,
+      "total_candidates": 7200000000000,
+      "hit_count": 0,
+      "hits": [],
+      "unix_time": 1778764639
+    },
+    {
+      "segment_id": "C1/seg_11",
+      "campaign": 1,
+      "segment": 11,
+      "k_min": 81200000000001,
+      "k_max": 88400000000000,
+      "total_candidates": 7200000000000,
+      "hit_count": 1,
+      "hits": [
+        {
+          "k": 86370169827941,
+          "y": 61072930587059
+        }
+      ],
+      "unix_time": 1778768274
+    },
+    {
+      "segment_id": "C1/seg_12",
+      "campaign": 1,
+      "segment": 12,
+      "k_min": 88400000000001,
+      "k_max": 95600000000000,
+      "total_candidates": 7200000000000,
+      "hit_count": 0,
+      "hits": [],
+      "unix_time": 1778771891
+    },
+    {
+      "segment_id": "C1/seg_13",
+      "campaign": 1,
+      "segment": 13,
+      "k_min": 95600000000001,
+      "k_max": 100000000000000,
+      "total_candidates": 4400000000000,
+      "hit_count": 0,
+      "hits": [],
+      "unix_time": 1778774150
+    },
+    {
+      "segment_id": "C2/seg_00",
+      "campaign": 2,
+      "segment": 0,
+      "k_min": 100000000000001,
+      "k_max": 107200000000000,
+      "total_candidates": 7200000000000,
+      "hit_count": 0,
+      "hits": [],
+      "unix_time": 1778828327
+    },
+    {
+      "segment_id": "C2/seg_01",
+      "campaign": 2,
+      "segment": 1,
+      "k_min": 107200000000001,
+      "k_max": 114400000000000,
+      "total_candidates": 7200000000000,
+      "hit_count": 0,
+      "hits": [],
+      "unix_time": 1778831999
+    },
+    {
+      "segment_id": "C2/seg_02",
+      "campaign": 2,
+      "segment": 2,
+      "k_min": 114400000000001,
+      "k_max": 121600000000000,
+      "total_candidates": 7200000000000,
+      "hit_count": 0,
+      "hits": [],
+      "unix_time": 1778835697
+    },
+    {
+      "segment_id": "C2/seg_03",
+      "campaign": 2,
+      "segment": 3,
+      "k_min": 121600000000001,
+      "k_max": 128800000000000,
+      "total_candidates": 7200000000000,
+      "hit_count": 0,
+      "hits": [],
+      "unix_time": 1778839307
+    },
+    {
+      "segment_id": "C2/seg_04",
+      "campaign": 2,
+      "segment": 4,
+      "k_min": 128800000000001,
+      "k_max": 136000000000000,
+      "total_candidates": 7200000000000,
+      "hit_count": 0,
+      "hits": [],
+      "unix_time": 1778844443
+    },
+    {
+      "segment_id": "C2/seg_05",
+      "campaign": 2,
+      "segment": 5,
+      "k_min": 136000000000001,
+      "k_max": 143200000000000,
+      "total_candidates": 7200000000000,
+      "hit_count": 0,
+      "hits": [],
+      "unix_time": 1778848080
+    },
+    {
+      "segment_id": "C2/seg_06",
+      "campaign": 2,
+      "segment": 6,
+      "k_min": 143200000000001,
+      "k_max": 150400000000000,
+      "total_candidates": 7200000000000,
+      "hit_count": 0,
+      "hits": [],
+      "unix_time": 1778853185
+    },
+    {
+      "segment_id": "C2/seg_07",
+      "campaign": 2,
+      "segment": 7,
+      "k_min": 150400000000001,
+      "k_max": 157600000000000,
+      "total_candidates": 7200000000000,
+      "hit_count": 0,
+      "hits": [],
+      "unix_time": 1778856772
+    },
+    {
+      "segment_id": "C2/seg_08",
+      "campaign": 2,
+      "segment": 8,
+      "k_min": 157600000000001,
+      "k_max": 164800000000000,
+      "total_candidates": 7200000000000,
+      "hit_count": 0,
+      "hits": [],
+      "unix_time": 1778861860
+    },
+    {
+      "segment_id": "C2/seg_09",
+      "campaign": 2,
+      "segment": 9,
+      "k_min": 164800000000001,
+      "k_max": 172000000000000,
+      "total_candidates": 7200000000000,
+      "hit_count": 1,
+      "hits": [
+        {
+          "k": 168774383167766,
+          "y": 119341507766421
+        }
+      ],
+      "unix_time": 1778865473
+    },
+    {
+      "segment_id": "C2/seg_10",
+      "campaign": 2,
+      "segment": 10,
+      "k_min": 172000000000001,
+      "k_max": 179200000000000,
+      "total_candidates": 7200000000000,
+      "hit_count": 0,
+      "hits": [],
+      "unix_time": 1778915544
+    },
+    {
+      "segment_id": "C2/seg_11",
+      "campaign": 2,
+      "segment": 11,
+      "k_min": 179200000000001,
+      "k_max": 186400000000000,
+      "total_candidates": 7200000000000,
+      "hit_count": 0,
+      "hits": [],
+      "unix_time": 1778919121
+    },
+    {
+      "segment_id": "C2/seg_12",
+      "campaign": 2,
+      "segment": 12,
+      "k_min": 186400000000001,
+      "k_max": 193600000000000,
+      "total_candidates": 7200000000000,
+      "hit_count": 0,
+      "hits": [],
+      "unix_time": 1778922843
+    },
+    {
+      "segment_id": "C2/seg_13",
+      "campaign": 2,
+      "segment": 13,
+      "k_min": 193600000000001,
+      "k_max": 200000000000000,
+      "total_candidates": 6400000000000,
+      "hit_count": 0,
+      "hits": [],
+      "unix_time": 1778926041
+    }
+  ]
+}
