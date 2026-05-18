@@ -213,7 +213,13 @@ Five New Terms a(24)--a(28) via a Strip-Sieve Algorithm
 
 ## Citation
 
+Please cite the archived Zenodo release:
 
+```text
+Carlo Corti. A065992: Computational extension of OEIS sequence A065992 to n = 28.
+GitHub repository and Zenodo archive, 2026.
+DOI: https://doi.org/10.5281/zenodo.20269006
+```
 
 Repository URL:
 
@@ -221,10 +227,10 @@ Repository URL:
 https://github.com/carcorti/A065992
 ```
 
-Zenodo DOI placeholder:
+Zenodo DOI:
 
 ```text
-10.5281/zenodo.XXXXXXXX
+10.5281/zenodo.20269006
 ```
 
 ## License

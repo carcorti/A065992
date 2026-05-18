@@ -1,5 +1,5 @@
 cff-version: 1.2.0
-message: "If you use this repository, please cite the archived Zenodo release. Replace the placeholder DOI after Zenodo archives the first GitHub release."
+message: "If you use this repository, please cite the archived Zenodo release."
 title: "A065992: Computational extension of OEIS sequence A065992 to n = 28"
 type: software
 authors:
@@ -31,4 +31,4 @@ references:
     year: 2026
 identifiers:
   - type: doi
-    value: "10.5281/zenodo.XXXXXXXX"
+    value: "10.5281/zenodo.20269006"
